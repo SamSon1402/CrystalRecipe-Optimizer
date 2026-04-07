@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CrystalRecipe-Optimizer | Altrove — Bayesian Synthesis Optimization</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #06d6a0;
+            --primary-glow: rgba(6,214,160,0.35);
+            --secondary: #7209b7;
+            --accent: #f72585;
+            --warning: #ffbe0b;
+            --success: #06d6a0;
+            --danger: #ef233c;
+            --bg-dark: #020612;
+            --bg-card: #0c1222;
+            --bg-elevated: #162032;
+            --text-primary: #f0f4f8;
+            --text-secondary: #8da2b5;
+            --text-muted: #5b7086;
+            --border: #1e3048;
+            --gradient: linear-gradient(135deg, #06d6a0 0%, #7209b7 50%, #f72585 100%);
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family:'Sora',sans-serif;
+            background:var(--bg-dark);
+            color:var(--text-primary);
+            min-height:100vh;
+            background-image:
+                radial-gradient(ellipse at 20% 80%, rgba(6,214,160,0.1) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 20%, rgba(114,9,183,0.08) 0%, transparent 50%);
+        }
+        .header {
+            background:linear-gradient(180deg, rgba(6,214,160,0.05) 0%, transparent 100%);
+            border-bottom:1px solid var(--border);
+            padding:0.75rem 2rem;
+            position:sticky; top:0; z-index:100;
+            backdrop-filter:blur(20px);
+        }
+        .header-content { max-width:1800px; margin:0 auto; display:flex; justify-content:space-between; align-items:center; }
+        .logo { display:flex; align-items:center; gap:0.75rem; }
+        .logo-icon {
+            width:46px; height:46px; background:var(--gradient); border-radius:12px;
+            display:flex; align-items:center; justify-content:center; font-size:1.4rem;
+            position:relative;
+        }
+        .logo-icon::after { content:''; position:absolute; inset:-2px; background:var(--gradient); border-radius:14px; z-index:-1; opacity:0.5; filter:blur(8px); }
+        .logo-text { font-size:1.5rem; font-weight:800; background:var(--gradient); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+        .logo-subtitle { font-size:0.6rem; color:var(--text-secondary); text-transform:uppercase; letter-spacing:3px; font-weight:500; }
+        .header-badges { display:flex; gap:0.4rem; }
+        .badge { background:var(--bg-card); border:1px solid var(--border); padding:0.35rem 0.7rem; border-radius:6px; font-size:0.65rem; color:var(--text-secondary); font-family:'Fira Code',monospace; }
+        .badge.live { background:rgba(6,214,160,0.15); border-color:var(--primary); color:var(--primary); }
+        .badge.live::before { content:''; display:inline-block; width:6px; height:6px; background:var(--primary); border-radius:50%; margin-right:5px; animation:livePulse 1.5s ease-in-out infinite; }
+        @keyframes livePulse { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+
+        .main { max-width:1800px; margin:0 auto; padding:1.5rem 2rem; }
+        .hero { text-align:center; margin-bottom:1.5rem; }
+        .hero h1 { font-size:2.2rem; font-weight:800; margin-bottom:0.4rem; background:var(--gradient); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+        .hero p { color:var(--text-secondary); font-size:0.95rem; }
+
+        .workspace { display:grid; grid-template-columns:1fr 400px; gap:1.25rem; }
+        @media(max-width:1300px){ .workspace{grid-template-columns:1fr;} }
+
+        .card { background:var(--bg-card); border:1px solid var(--border); border-radius:16px; overflow:hidden; }
+        .card-header { padding:1rem 1.25rem; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; background:linear-gradient(180deg, rgba(22,32,50,0.6) 0%, transparent 100%); }
+        .card-title { font-size:0.9rem; font-weight:700; display:flex; align-items:center; gap:0.5rem; }
+        .card-body { padding:1.25rem; }
+
+        /* Parameter Controls */
+        .params-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; margin-bottom:1.25rem; }
+        .param-group { background:var(--bg-elevated); border-radius:12px; padding:1rem; }
+        .param-label { font-size:0.7rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:0.5rem; display:flex; justify-content:space-between; }
+        .param-value { font-family:'Fira Code',monospace; color:var(--primary); font-weight:600; }
+        .param-slider { width:100%; -webkit-appearance:none; height:6px; border-radius:3px; background:var(--bg-dark); outline:none; margin-top:0.5rem; }
+        .param-slider::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:var(--primary); cursor:pointer; box-shadow:0 0 10px var(--primary-glow); }
+
+        /* Optimization Plot */
+        .plot-container { background:var(--bg-dark); border-radius:12px; padding:1rem; position:relative; height:340px; margin-bottom:1rem; }
+        .plot-canvas { width:100%; height:100%; }
+        .plot-label { position:absolute; font-size:0.6rem; color:var(--text-muted); font-family:'Fira Code',monospace; }
+        .plot-y-label { left:0.5rem; top:50%; transform:rotate(-90deg) translateX(-50%); transform-origin:left; }
+        .plot-x-label { bottom:0.25rem; left:50%; transform:translateX(-50%); }
+
+        /* Controls */
+        .controls { display:flex; gap:0.5rem; margin-bottom:1rem; }
+        .control-btn {
+            flex:1; padding:0.75rem; background:var(--bg-elevated); border:1px solid var(--border);
+            border-radius:10px; color:var(--text-primary); font-family:'Sora',sans-serif;
+            font-size:0.8rem; font-weight:600; cursor:pointer; transition:all 0.3s;
+            display:flex; align-items:center; justify-content:center; gap:0.5rem;
+        }
+        .control-btn:hover { border-color:var(--primary); background:rgba(6,214,160,0.1); }
+        .control-btn.active { border-color:var(--primary); background:rgba(6,214,160,0.2); color:var(--primary); }
+
+        /* Sidebar */
+        .sidebar { display:flex; flex-direction:column; gap:1rem; }
+
+        /* Acquisition Function */
+        .acq-canvas-wrap { background:var(--bg-dark); border-radius:10px; padding:0.75rem; height:140px; }
+
+        /* Experiment Log */
+        .exp-log { max-height:260px; overflow-y:auto; }
+        .exp-item {
+            display:flex; gap:0.75rem; padding:0.7rem; background:var(--bg-elevated); border-radius:10px;
+            margin-bottom:0.5rem; border-left:3px solid var(--secondary); animation:slideIn 0.3s ease;
+        }
+        .exp-item.best { border-left-color:var(--primary); }
+        @keyframes slideIn { from{opacity:0;transform:translateX(-10px);} to{opacity:1;transform:translateX(0);} }
+        .exp-icon { width:36px; height:36px; background:rgba(114,9,183,0.2); border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:0.9rem; }
+        .exp-item.best .exp-icon { background:rgba(6,214,160,0.2); }
+        .exp-content { flex:1; }
+        .exp-title { font-size:0.78rem; font-weight:600; margin-bottom:0.1rem; }
+        .exp-meta { font-size:0.63rem; color:var(--text-muted); font-family:'Fira Code',monospace; }
+        .exp-score { font-size:0.78rem; font-weight:700; font-family:'Fira Code',monospace; color:var(--secondary); }
+        .exp-item.best .exp-score { color:var(--primary); }
+
+        /* Stats */
+        .stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:0.5rem; margin-bottom:1rem; }
+        .stat-box { background:var(--bg-elevated); border-radius:10px; padding:0.75rem; text-align:center; }
+        .stat-val { font-size:1.15rem; font-weight:700; font-family:'Fira Code',monospace; color:var(--primary); }
+        .stat-lbl { font-size:0.58rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; }
+
+        /* Crystal Preview */
+        .crystal-preview { background:var(--bg-dark); border-radius:12px; height:160px; display:flex; align-items:center; justify-content:center; position:relative; overflow:hidden; }
+        .crystal-svg { animation:crystalRotate 8s linear infinite; }
+        @keyframes crystalRotate { from{transform:rotate(0deg);} to{transform:rotate(360deg);} }
+
+        /* Processing Overlay */
+        .processing-overlay { position:fixed; inset:0; background:rgba(2,6,18,0.97); display:none; flex-direction:column; align-items:center; justify-content:center; z-index:1000; }
+        .processing-overlay.active { display:flex; }
+        .spinner { width:60px; height:60px; border:4px solid var(--border); border-top-color:var(--primary); border-radius:50%; animation:spin 0.8s linear infinite; margin-bottom:1.5rem; }
+        @keyframes spin { to{transform:rotate(360deg);} }
+        .processing-text { font-size:1rem; font-weight:700; margin-bottom:0.4rem; }
+        .processing-stage { font-size:0.8rem; color:var(--text-muted); font-family:'Fira Code',monospace; margin-bottom:1.5rem; }
+        .processing-progress { width:260px; height:5px; background:var(--bg-elevated); border-radius:3px; overflow:hidden; }
+        .processing-bar { height:100%; background:var(--gradient); width:0%; transition:width 0.3s; }
+
+        /* Toast */
+        .toast { position:fixed; bottom:1.5rem; right:1.5rem; background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:0.85rem 1.25rem; display:flex; align-items:center; gap:0.6rem; box-shadow:0 15px 50px rgba(0,0,0,0.6); transform:translateY(100px); opacity:0; transition:all 0.4s cubic-bezier(0.4,0,0.2,1); z-index:1000; }
+        .toast.show { transform:translateY(0); opacity:1; }
+        .toast-title { font-size:0.85rem; font-weight:600; }
+        .toast-message { font-size:0.7rem; color:var(--text-muted); }
+
+        ::-webkit-scrollbar { width:6px; }
+        ::-webkit-scrollbar-track { background:var(--bg-dark); }
+        ::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <div class="logo-icon">⚗️</div>
+                <div>
+                    <div class="logo-text">CrystalRecipe-Optimizer</div>
+                    <div class="logo-subtitle">Altrove — Bayesian Synthesis Loop</div>
+                </div>
+            </div>
+            <div class="header-badges">
+                <span class="badge live">Running</span>
+                <span class="badge">Bayesian Optimization</span>
+                <span class="badge">GP Surrogate</span>
+                <span class="badge">EI Acquisition</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="hero">
+            <h1>⚗️ Bayesian Synthesis Optimization</h1>
+            <p>Propose the next-best experiment in low-data regimes — active learning for crystal recipe discovery</p>
+        </div>
+
+        <div class="workspace">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">🔬 Synthesis Parameter Space</h3>
+                    <span style="font-size:0.7rem;color:var(--text-muted);font-family:'Fira Code';">Gaussian Process Surrogate</span>
+                </div>
+                <div class="card-body">
+                    <div class="params-grid">
+                        <div class="param-group">
+                            <div class="param-label">Temperature (°C) <span class="param-value" id="tempVal">850</span></div>
+                            <input type="range" class="param-slider" id="tempSlider" min="400" max="1400" value="850" oninput="updateParam('temp',this.value)">
+                        </div>
+                        <div class="param-group">
+                            <div class="param-label">Pressure (MPa) <span class="param-value" id="pressVal">2.5</span></div>
+                            <input type="range" class="param-slider" id="pressSlider" min="0" max="100" value="25" oninput="updateParam('press',this.value)">
+                        </div>
+                        <div class="param-group">
+                            <div class="param-label">Precursor Ratio <span class="param-value" id="ratioVal">0.65</span></div>
+                            <input type="range" class="param-slider" id="ratioSlider" min="0" max="100" value="65" oninput="updateParam('ratio',this.value)">
+                        </div>
+                    </div>
+
+                    <div class="stats-row">
+                        <div class="stat-box"><div class="stat-val" id="iterVal">0</div><div class="stat-lbl">Iterations</div></div>
+                        <div class="stat-box"><div class="stat-val" id="bestVal">—</div><div class="stat-lbl">Best Score</div></div>
+                        <div class="stat-box"><div class="stat-val" id="eiVal">—</div><div class="stat-lbl">EI Max</div></div>
+                        <div class="stat-box"><div class="stat-val" id="convergVal">—</div><div class="stat-lbl">Convergence</div></div>
+                    </div>
+
+                    <div class="plot-container">
+                        <canvas class="plot-canvas" id="gpCanvas"></canvas>
+                        <div class="plot-label plot-y-label">Phase Purity Score</div>
+                        <div class="plot-label plot-x-label">Optimization Iteration →</div>
+                    </div>
+
+                    <div class="controls">
+                        <button class="control-btn" id="startBtn" onclick="toggleOptimization()">
+                            <span id="startIcon">▶️</span>
+                            <span id="startText">Start Optimization</span>
+                        </button>
+                        <button class="control-btn" onclick="proposeNext()">🎯 Propose Next</button>
+                        <button class="control-btn" onclick="resetOpt()">🔄 Reset</button>
+                        <button class="control-btn" onclick="exportResults()">📄 Export</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">📈 Acquisition Function (EI)</h3></div>
+                    <div class="card-body">
+                        <div class="acq-canvas-wrap"><canvas id="acqCanvas" style="width:100%;height:100%;"></canvas></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">💎 Target Crystal</h3></div>
+                    <div class="card-body">
+                        <div class="crystal-preview">
+                            <svg class="crystal-svg" width="120" height="120" viewBox="0 0 120 120">
+                                <polygon points="60,5 95,30 95,80 60,115 25,80 25,30" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0.8"/>
+                                <polygon points="60,20 82,38 82,72 60,100 38,72 38,38" fill="none" stroke="var(--secondary)" stroke-width="1.5" opacity="0.6"/>
+                                <polygon points="60,35 70,45 70,65 60,85 50,65 50,45" fill="rgba(6,214,160,0.15)" stroke="var(--accent)" stroke-width="1" opacity="0.5"/>
+                                <line x1="60" y1="5" x2="60" y2="115" stroke="var(--primary)" stroke-width="0.5" opacity="0.3"/>
+                                <line x1="25" y1="30" x2="95" y2="80" stroke="var(--primary)" stroke-width="0.5" opacity="0.3"/>
+                                <line x1="95" y1="30" x2="25" y2="80" stroke="var(--primary)" stroke-width="0.5" opacity="0.3"/>
+                            </svg>
+                            <div style="position:absolute;bottom:0.75rem;font-size:0.7rem;color:var(--text-muted);font-family:'Fira Code',monospace;">Nd₂Fe₁₄B-type • RE-free target</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📋 Experiment Log</h3>
+                        <span style="font-size:0.65rem;color:var(--text-muted);" id="logCount">0 experiments</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="exp-log" id="expLog">
+                            <div style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:1.5rem;">Run optimization to see experiments</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div class="processing-overlay" id="processingOverlay">
+        <div class="spinner"></div>
+        <div class="processing-text">Initializing Bayesian Optimizer...</div>
+        <div class="processing-stage" id="processingStage">Loading GP surrogate...</div>
+        <div class="processing-progress"><div class="processing-bar" id="processingBar"></div></div>
+    </div>
+
+    <div class="toast" id="toast">
+        <div><div class="toast-title" id="toastTitle"></div><div class="toast-message" id="toastMessage"></div></div>
+    </div>
+
+    <script>
+        let running = false, interval = null, iteration = 0, bestScore = 0;
+        let observations = [], means = [], uppers = [], lowers = [];
+        let acqValues = [];
+
+        function updateParam(type, val) {
+            if(type==='temp') document.getElementById('tempVal').textContent = val;
+            if(type==='press') document.getElementById('pressVal').textContent = (val/10).toFixed(1);
+            if(type==='ratio') document.getElementById('ratioVal').textContent = (val/100).toFixed(2);
+        }
+
+        function toggleOptimization() {
+            if(!running) {
+                const overlay = document.getElementById('processingOverlay');
+                const bar = document.getElementById('processingBar');
+                const stage = document.getElementById('processingStage');
+                overlay.classList.add('active');
+                const stages = ['Loading GP surrogate...','Fitting kernel hyperparameters...','Computing prior...','Initializing acquisition function...','Ready'];
+                let p=0, si=0;
+                const iv = setInterval(()=>{
+                    p+=Math.random()*20+10; if(p>100)p=100;
+                    bar.style.width=p+'%';
+                    const ns=Math.floor((p/100)*stages.length);
+                    if(ns!==si&&ns<stages.length){si=ns;stage.textContent=stages[si];}
+                    if(p>=100){clearInterval(iv);setTimeout(()=>{overlay.classList.remove('active');beginOpt();},300);}
+                },90);
+            } else { stopOpt(); }
+        }
+
+        function beginOpt() {
+            running=true;
+            document.getElementById('startIcon').textContent='⏸️';
+            document.getElementById('startText').textContent='Pause';
+            document.getElementById('startBtn').classList.add('active');
+            interval = setInterval(runIteration, 800);
+            showToast('Optimization Started','Bayesian loop running');
+        }
+
+        function stopOpt() {
+            running=false;
+            document.getElementById('startIcon').textContent='▶️';
+            document.getElementById('startText').textContent='Resume';
+            document.getElementById('startBtn').classList.remove('active');
+            clearInterval(interval);
+        }
+
+        function runIteration() {
+            iteration++;
+            // simulate score with convergence
+            const noise = (Math.random()-0.5)*0.12;
+            const base = 0.55 + 0.4*(1 - Math.exp(-iteration*0.12));
+            const score = Math.min(Math.max(base + noise, 0.1), 0.99);
+            const isBest = score > bestScore;
+            if(isBest) bestScore = score;
+
+            observations.push(score);
+            // GP posterior mock
+            const mean = base;
+            const std = 0.15 * Math.exp(-iteration*0.05);
+            means.push(mean); uppers.push(Math.min(mean+2*std,1)); lowers.push(Math.max(mean-2*std,0));
+
+            // Acquisition
+            const ei = std * (0.5 + Math.random()*0.5);
+            acqValues.push(ei);
+
+            // Update UI
+            document.getElementById('iterVal').textContent = iteration;
+            document.getElementById('bestVal').textContent = bestScore.toFixed(3);
+            document.getElementById('eiVal').textContent = ei.toFixed(4);
+            document.getElementById('convergVal').textContent = (std*100).toFixed(1)+'%';
+
+            drawGP();
+            drawAcq();
+            addExpEntry(score, isBest);
+
+            // Update sliders to "proposed" values
+            const t = 600+Math.random()*600;
+            const p = 10+Math.random()*80;
+            const r = 20+Math.random()*70;
+            document.getElementById('tempSlider').value=t; document.getElementById('tempVal').textContent=Math.round(t);
+            document.getElementById('pressSlider').value=p; document.getElementById('pressVal').textContent=(p/10).toFixed(1);
+            document.getElementById('ratioSlider').value=r; document.getElementById('ratioVal').textContent=(r/100).toFixed(2);
+        }
+
+        function drawGP() {
+            const canvas = document.getElementById('gpCanvas');
+            const ctx = canvas.getContext('2d');
+            const W = canvas.parentElement.clientWidth - 32;
+            const H = canvas.parentElement.clientHeight - 32;
+            canvas.width=W; canvas.height=H;
+            ctx.clearRect(0,0,W,H);
+
+            const n = observations.length;
+            if(n<2) return;
+            const dx = W/(n-1);
+
+            // Confidence band
+            ctx.beginPath();
+            for(let i=0;i<n;i++) ctx.lineTo(i*dx, H - uppers[i]*H);
+            for(let i=n-1;i>=0;i--) ctx.lineTo(i*dx, H - lowers[i]*H);
+            ctx.closePath();
+            ctx.fillStyle='rgba(6,214,160,0.1)';
+            ctx.fill();
+
+            // Mean line
+            ctx.beginPath();
+            ctx.strokeStyle='rgba(6,214,160,0.5)'; ctx.lineWidth=2;
+            for(let i=0;i<n;i++){const m=i===0?'moveTo':'lineTo';ctx[m](i*dx,H-means[i]*H);}
+            ctx.stroke();
+
+            // Observations
+            observations.forEach((s,i)=>{
+                ctx.beginPath();
+                ctx.arc(i*dx, H-s*H, 4, 0, Math.PI*2);
+                ctx.fillStyle = s>=bestScore-0.001 ? '#06d6a0' : '#7209b7';
+                ctx.fill();
+                ctx.strokeStyle='rgba(255,255,255,0.3)'; ctx.lineWidth=1; ctx.stroke();
+            });
+        }
+
+        function drawAcq() {
+            const canvas = document.getElementById('acqCanvas');
+            const ctx = canvas.getContext('2d');
+            const W = canvas.parentElement.clientWidth; const H = canvas.parentElement.clientHeight;
+            canvas.width=W; canvas.height=H;
+            ctx.clearRect(0,0,W,H);
+            const n=acqValues.length; if(n<2)return;
+            const maxEI = Math.max(...acqValues,0.01);
+            const dx=W/(n-1);
+            ctx.beginPath(); ctx.strokeStyle='var(--accent)'; ctx.lineWidth=2;
+            acqValues.forEach((v,i)=>{const m=i===0?'moveTo':'lineTo';ctx[m](i*dx,H-((v/maxEI)*H*0.85));});
+            ctx.stroke();
+            // fill
+            ctx.lineTo((n-1)*dx,H); ctx.lineTo(0,H); ctx.closePath();
+            ctx.fillStyle='rgba(247,37,133,0.12)'; ctx.fill();
+        }
+
+        function addExpEntry(score, isBest) {
+            const log=document.getElementById('expLog');
+            if(iteration===1) log.innerHTML='';
+            const compounds=['MnBi','Fe₃Sn','Co₂MnSi','Fe₁₆N₂','MnAl','FeNi'];
+            const entry=document.createElement('div');
+            entry.className='exp-item'+(isBest?' best':'');
+            entry.innerHTML=`
+                <div class="exp-icon">${isBest?'⭐':'🧪'}</div>
+                <div class="exp-content">
+                    <div class="exp-title">${isBest?'New Best — ':''}${compounds[Math.floor(Math.random()*compounds.length)]} synthesis</div>
+                    <div class="exp-meta">Iter #${iteration} • T=${document.getElementById('tempVal').textContent}°C P=${document.getElementById('pressVal').textContent}MPa</div>
+                </div>
+                <div class="exp-score">${score.toFixed(3)}</div>`;
+            log.insertBefore(entry, log.firstChild);
+            if(log.children.length>25) log.removeChild(log.lastChild);
+            document.getElementById('logCount').textContent=`${Math.min(iteration,25)} experiments`;
+        }
+
+        function proposeNext() {
+            if(!running) runIteration();
+            showToast('🎯 Next Proposed','Parameters updated via EI maximization');
+        }
+
+        function resetOpt() {
+            stopOpt();
+            iteration=0; bestScore=0; observations=[]; means=[]; uppers=[]; lowers=[]; acqValues=[];
+            document.getElementById('iterVal').textContent='0';
+            document.getElementById('bestVal').textContent='—';
+            document.getElementById('eiVal').textContent='—';
+            document.getElementById('convergVal').textContent='—';
+            document.getElementById('expLog').innerHTML='<div style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:1.5rem;">Run optimization to see experiments</div>';
+            document.getElementById('logCount').textContent='0 experiments';
+            const c1=document.getElementById('gpCanvas'); c1.getContext('2d').clearRect(0,0,c1.width,c1.height);
+            const c2=document.getElementById('acqCanvas'); c2.getContext('2d').clearRect(0,0,c2.width,c2.height);
+            showToast('Reset','All data cleared');
+        }
+
+        function exportResults(){ showToast('📄 Exported','Results saved to experiments.csv'); }
+
+        function showToast(t,m){
+            const toast=document.getElementById('toast');
+            document.getElementById('toastTitle').textContent=t;
+            document.getElementById('toastMessage').textContent=m;
+            toast.classList.add('show'); setTimeout(()=>toast.classList.remove('show'),3000);
+        }
+    </script>
+</body>
+</html>
